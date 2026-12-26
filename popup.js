@@ -74,7 +74,6 @@ function readCfg() {
     families,
     activeFamily,
     sheetUrl: $('sheetUrl').value.trim(),
-    autoPay: $('autoPay').checked,
     testMode: false, // test mode removed from the UI; keep it off for older saved settings
     general: {
       email: $('email').value.trim(),
@@ -96,7 +95,6 @@ function writeCfg(cfg) {
   renderFamily();
   for (const f of ['darshan', 'date', 'laddus', 'slots']) if (cfg[f] != null) $(f).value = cfg[f];
   for (const f of ['email', 'city', 'state', 'country', 'pincode']) if (cfg.general && cfg.general[f] != null) $(f).value = cfg.general[f];
-  $('autoPay').checked = cfg.autoPay !== false;
 }
 
 let isArmed = false;
@@ -203,6 +201,7 @@ function renderFamily() {
     empty.className = 'empty-state';
     empty.textContent = 'No pilgrims loaded for ' + activeFamily + '. Click LOAD above to fetch from your sheet.';
     box.appendChild(empty);
+    renderGeneral();
     return;
   }
   list.forEach((u, i) => {
@@ -227,6 +226,8 @@ function renderGeneral() {
   const box = $('generalList');
   if (!box) return;
   box.innerHTML = '';
+  // Show nothing when no general detail has a value (e.g. after CLEAR).
+  if (!['email', 'city', 'state', 'country', 'pincode'].some((id) => $(id) && $(id).value.trim())) return;
   const rows = [
     [['email', 'Email']],
     [['city', 'City'], ['state', 'State']],
@@ -237,9 +238,10 @@ function renderGeneral() {
     row.className = 'pilgrim-card general-row';
     for (const [id, label] of fields) {
       const value = ($(id) && $(id).value || '').trim();
+      if (!value) continue; // only show fields that have a value
       row.appendChild(makeChip('general:' + id, label, value, 'chip-general', 'pilgrimsStatus', label));
     }
-    box.appendChild(row);
+    if (row.children.length) box.appendChild(row);
   }
 }
 
@@ -274,10 +276,6 @@ document.querySelectorAll('.copy-field[data-copy-field]').forEach((wrap) => {
   };
 });
 
-$('resetCopied').onclick = () => {
-  resetCopiedMarks();
-  flashStatus('pilgrimsStatus', 'Cleared copied checkmarks', true);
-};
 $('familySelect').onchange = (e) => { activeFamily = e.target.value; persist(); resetCopiedMarks(); };
 renderFamily();
 
@@ -377,9 +375,13 @@ $('loadGeneral').onclick = async () => {
   }
 };
 $('clearPilgrims').onclick = async () => {
-  families[activeFamily] = [];
+  // Clear everything: all family lists, general details, and the booking inputs.
+  for (const f of FAMILIES) families[f] = [];
   for (const k of ['email', 'city', 'state', 'country', 'pincode']) $(k).value = '';
+  $('date').value = '';
+  $('laddus').value = '';
+  $('slots').value = '';
   await persist();
   resetCopiedMarks();
-  flashStatus('pilgrimsStatus', 'Cleared ' + activeFamily + ' and general details', true);
+  flashStatus('pilgrimsStatus', 'Cleared all pilgrims, general details and booking inputs', true);
 };

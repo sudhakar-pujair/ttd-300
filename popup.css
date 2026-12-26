@@ -197,8 +197,8 @@ textarea {
 .row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .row4 .btn { padding: 13px 4px; font-size: 12px; }
 .toolbar { display: flex; gap: 6px; align-items: center; margin-bottom: 16px; }
-.toolbar select { width: auto; flex: 0 0 62px; margin: 0; padding: 11px 6px; }
-.toolbar .btn { flex: 1; width: auto; padding: 11px 2px; font-size: 11px; margin: 0; }
+.toolbar select { width: auto; flex: 1 1 0; margin: 0; padding: 11px 8px; }
+.toolbar .btn { flex: 1 1 0; width: auto; padding: 11px 6px; font-size: 12px; margin: 0; }
 .row-actions { display: grid; grid-template-columns: 140px 1fr 58px 58px; gap: 8px; align-items: end; }
 .row-actions > div { min-width: 0; }
 .row-actions input, .row-actions select { padding-left: 8px; padding-right: 8px; }
@@ -264,3 +264,14 @@ body.sidepanel .row-actions { grid-template-columns: 1fr 1fr; }
 .copy-field:hover input { background: #f2f5fa; }
 .copy-field.copied-done .copy-badge { color: #2e7d32; }
 .copy-field.copied-now input { background: #e1f3e4; color: #1b5e20; font-weight: 600; }
+
+/* Pilgrim rows: fixed columns so a long name wraps instead of overlapping Gender */
+.pilgrim-card:not(.general-row) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center;
+}
+.pilgrim-card:not(.general-row) .copy-chip { flex: none; min-width: 0; overflow: hidden; }
+.pilgrim-card:not(.general-row) .chip-gender,
+.pilgrim-card:not(.general-row) .chip-age,
+.pilgrim-card:not(.general-row) .chip-idnum { white-space: nowrap; }
+.pilgrim-card:not(.general-row) .chip-age { min-width: 40px; }
+.copy-chip.chip-name .chip-v { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }

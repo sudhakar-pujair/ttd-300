@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TTD Booking Filler",
   "version": "1.0.0",
-  "description": "Selects date, tickets and slot, fills pilgrim and general details, and clicks Continue / Pay Now on the TTD booking page via START (autoPay is user-controlled). FILL NOW fills on demand only. Payment is done by the user.",
+  "description": "Selects date, tickets and slot, fills pilgrim and general details, and clicks Continue on the TTD booking page via START. FILL NOW fills on demand only. Payment is done by the user.",
   "permissions": [
     "storage",
     "activeTab",

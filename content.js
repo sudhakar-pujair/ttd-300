@@ -400,49 +400,33 @@
     }
     // Even if our open-detection missed it, the options might already be visible.
     let match = await waitFor(find, 1200);
-    if (!match) {
-      const any = [...document.querySelectorAll('.dropdown_scroll')].filter(visible).flatMap((box) => [...box.querySelectorAll('li,[role="option"],[class*="listItem"]')].filter(visible)).map((e) => (e.innerText || e.textContent || '').trim()).filter(Boolean).slice(0, 30);
-      log('Dropdown did not open / option not found', { field: label(), want: String(text), visibleOptions: any, boxCount: [...document.querySelectorAll('.dropdown_scroll')].length });
-      return askUser();
-    }
-    // Option "6" can sit below the 200px fold of .dropdown_scroll.
-    const box = (() => { const w = wrap(); return (w && w.querySelector('.dropdown_scroll')) || document.querySelector('.dropdown_scroll'); })();
-    if (!match && box && visible(box)) {
+    const box = () => { const w = wrap(); return (w && w.querySelector('.dropdown_scroll')) || document.querySelector('.dropdown_scroll'); };
+    if (!match && box() && visible(box())) {
       log('Scrolling dropdown list to find "' + text + '"');
-      box.scrollTop = 0;
+      box().scrollTop = 0;
       for (let i = 0; i < 40 && !match; i++) {
         await sleep(100);
         match = find();
-        if (match || box.scrollTop + box.clientHeight >= box.scrollHeight - 1) break;
-        box.scrollTop += Math.max(24, box.clientHeight * 0.6);
-        box.dispatchEvent(new Event('scroll', { bubbles: true }));
+        const b = box();
+        if (match || !b || b.scrollTop + b.clientHeight >= b.scrollHeight - 1) break;
+        b.scrollTop += Math.max(24, b.clientHeight * 0.6);
+        b.dispatchEvent(new Event('scroll', { bubbles: true }));
       }
     }
     if (!match) {
-      const shown = menuItems().map((e) => ownText(e).trim()).filter(Boolean).slice(0, 20);
-      log('Dropdown options shown', shown);
-      log('Input still on page', { original: input0.isConnected, current: cur().isConnected, replaced });
-      const w = wrap();
-      if (w) log('Dropdown HTML', (w.parentElement || w).outerHTML.slice(0, 2000));
-      throw new Error('option "' + text + '" not found. ' + (shown.length ? 'Options shown: ' + shown.join(', ') : 'The dropdown did not open.'));
+      // Last resort: ask the MAIN-world bridge to open+pick (it has React fiber access).
+      const pr = await pagePick();
+      log('Page bridge pick (no local match)', { ...pr, field: label(), want: String(text) });
+      await waitFor(isSet, 1200, 80);
+      if (isSet()) {
+        log('Picked option via page bridge', { field: label(), value: text, result: cur().value, selected: true });
+        await sleep(300);
+        return;
+      }
+      const any = [...document.querySelectorAll('.dropdown_scroll')].filter(visible).flatMap((b) => [...b.querySelectorAll('li,[role="option"],[class*="listItem"]')].filter(visible)).map((e) => (e.innerText || e.textContent || '').trim()).filter(Boolean).slice(0, 30);
+      log('Dropdown option not found', { field: label(), want: String(text), visibleOptions: any, boxCount: [...document.querySelectorAll('.dropdown_scroll')].length });
+      throw new Error('option "' + text + '" not found for ' + label() + '. ' + (any.length ? 'Options shown: ' + any.join(', ') : 'The dropdown did not open.'));
     }
-
-    // Ticket count requires the user's own real click. Try one normal scripted click
-    // on the option, then hand off directly rather than escalating to the React-handler
-    // or force-set paths below.
-    try {
-      match.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      await sleep(60);
-      realClick(match);
-      await waitFor(isSet, 600, 50);
-    } catch (e) {}
-    if (isSet()) {
-      log('Picked option', { field: label(), value: text, result: cur().value, selected: true });
-      await sleep(300);
-      return;
-    }
-    log('Site ignored the scripted click on the option', match.outerHTML.slice(0, 300));
-    return askUser(match);
 
     const trySelect = async (el, tag) => {
       if (!el || isSet()) return false;
@@ -458,6 +442,20 @@
       }
       return isSet();
     };
+
+    // 1) Try a normal scripted click on the matched option.
+    try {
+      match.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      await sleep(60);
+      realClick(match);
+      await waitFor(isSet, 600, 50);
+    } catch (e) {}
+    if (isSet()) {
+      log('Picked option', { field: label(), value: text, result: cur().value, selected: true });
+      await sleep(300);
+      return;
+    }
+    log('Scripted click did not stick, trying fallbacks', { field: label(), want: String(text) });
 
     // 1) click the matched option element itself
     await trySelect(match, 'option');
@@ -769,12 +767,7 @@
         : null;
       const payBtn = ammavariPay || findButton('Pay Now');
       if (payBtn && done.details && !document.querySelector('input[name="fname"]')) {
-        if (cfg.autoPay) {
-          status('Clicking Pay Now. Complete the payment yourself.');
-          realClick(payBtn);
-        } else {
-          status('Ready. Click Pay Now yourself.');
-        }
+        status('Ready. Click Pay Now yourself.');
         await chrome.storage.local.set({ armed: false });
       } else if (document.querySelector('input[name="fname"]') && !done.details) {
         done.details = true;
@@ -842,7 +835,7 @@
       console.log('%c[TTD Filler] ===== New run =====', 'font-weight:bold;color:#1565c0');
       status('Started (v7)');
       chrome.storage.local.get('cfg').then(({ cfg }) => cfg && log('Config', {
-        darshan: cfg.darshan, date: cfg.date, tickets: cfg.tickets, laddus: cfg.laddus, slots: cfg.slots, autoPay: cfg.autoPay,
+        darshan: cfg.darshan, date: cfg.date, tickets: cfg.tickets, laddus: cfg.laddus, slots: cfg.slots,
         family: cfg.activeFamily, pilgrims: (cfg.pilgrims || '').split('\n').filter(Boolean).length
       }));
       log('Page', location.href);
