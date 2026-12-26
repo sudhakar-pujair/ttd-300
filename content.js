@@ -767,7 +767,9 @@
         : null;
       const payBtn = ammavariPay || findButton('Pay Now');
       if (payBtn && done.details && !document.querySelector('input[name="fname"]')) {
-        status('Ready. Click Pay Now yourself.');
+        // Always click Pay Now; the user completes the payment on the gateway.
+        status('Clicking Pay Now. Complete the payment yourself.');
+        realClick(payBtn);
         await chrome.storage.local.set({ armed: false });
       } else if (document.querySelector('input[name="fname"]') && !done.details) {
         done.details = true;
