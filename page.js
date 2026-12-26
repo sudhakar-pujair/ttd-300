@@ -174,7 +174,7 @@
     while (Date.now() < end) {
       const m = findOption(text, input);
       if (m) return m;
-      await sleep(80);
+      await sleep(40);
     }
     return null;
   }
@@ -183,30 +183,19 @@
     if (!input) return false;
     const w = input.parentElement;
     const icon = w ? w.querySelector('img[alt*="dropdown" i], svg, [class*="icon"]') : null;
-    // Also the clickable label/div area often sits as siblings
-    const siblings = w ? [...w.children].filter((c) => c !== input) : [];
-    const targets = [input, icon, ...siblings, w].filter(Boolean);
-    const seen = new Set();
+    const targets = [input, icon, w].filter(Boolean);
     for (const t of targets) {
-      if (seen.has(t)) continue; seen.add(t);
       clickEl(t);
       fireReact(t);
-      await sleep(180);
-      if (findOption('__never__', input) !== null) return true; // impossible, but keep shape
+      await sleep(60);
       const scope = findMenuScope(input);
-      if (scope && scope.querySelector('li,[role="option"],[class*="listItem"]')) return true;
-      const any = allVisibleOptionsNear(input);
-      if (any.length > 0) return true;
+      if ((scope && scope.querySelector('li,[role="option"],[class*="listItem"]')) || allVisibleOptionsNear(input).length > 0) return true;
     }
-    // keyboard fallback
     try {
       input.focus();
-      for (const key of ['ArrowDown', 'Enter', ' ']) {
-        input.dispatchEvent(new KeyboardEvent('keydown', { key, code: key === ' ' ? 'Space' : key, bubbles: true }));
-        input.dispatchEvent(new KeyboardEvent('keyup', { key, code: key === ' ' ? 'Space' : key, bubbles: true }));
-      }
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }));
       fireReact(input);
-      await sleep(200);
+      await sleep(80);
     } catch (e) {}
     return allVisibleOptionsNear(input).length > 0 || !!findMenuScope(input);
   }
@@ -222,11 +211,10 @@
     let match = findOption(text, input);
     if (!match) {
       await tryOpen(input);
-      match = await waitForOption(text, input, 1800);
+      match = await waitForOption(text, input, 600);
       if (!match) {
-        // try opening again once (some dropdowns toggle)
         await tryOpen(input);
-        match = await waitForOption(text, input, 1200);
+        match = await waitForOption(text, input, 400);
       }
     }
 
@@ -243,7 +231,7 @@
         handler = fireReact(el) || handler;
         if (!input || !input.isConnected) input = getInput(detail);
         if (isSet(input, want)) { ok = true; reason = 'react:' + (handler || 'click'); break; }
-        await sleep(150);
+        await sleep(60);
         if (!input || !input.isConnected) input = getInput(detail);
         if (isSet(input, want)) { ok = true; reason = 'react-after-wait:' + (handler || 'click'); break; }
       }
@@ -301,7 +289,7 @@
           }
           input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
           input.dispatchEvent(new Event('blur', { bubbles: true }));
-          await sleep(150);
+          await sleep(60);
           if (!input || !input.isConnected) input = getInput(detail);
           if (isSet(input, want)) { ok = true; reason = 'force-value'; }
         }

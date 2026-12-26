@@ -199,8 +199,6 @@
     const label = () => display;
     const matchesValue = (v) => { const n = norm(v); return n === want || n.startsWith(want + ' '); };
     const isSet = () => { const el = cur(); return !!(el && el.isConnected && matchesValue(el.value)); };
-    // Read the live input (and a replacement node at the same position if React swapped
-    // it without disconnecting the old one) so verification never reads a stale value.
     const live = () => {
       const el = cur();
       if (!el || !el.isConnected) return { el, value: '' };
@@ -213,27 +211,19 @@
       }
       return { el, value: el.value };
     };
-    // Some TTD dropdowns only accept a real click by the user (they check event.isTrusted).
-    // Prompt clearly, show the field, and accept only a value that sticks on the live input.
     const askUser = async (match) => {
       const secs = 120;
       const settleMs = 300;
       const current = String(live().value || '').trim();
       status('Please select "' + text + '" in ' + display + ' yourself (waiting ' + secs + 's' + (current ? '; currently "' + current + '"' : '') + ')');
-      log('Manual selection required', {
-        field: display, want: String(text), current,
-        instruction: 'Click the ' + display + ' dropdown, then click "' + text + '". Waiting up to ' + secs + 's for the value to settle.'
-      });
+      log('Manual selection required', { field: display, want: String(text), current });
       try { live().el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
-      // If the option list is already open, bring the wanted option into view too (no click).
       if (match && match.isConnected) { try { match.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {} }
-      let seenAt = 0;
-      let seenValue = '';
+      let seenAt = 0; let seenValue = '';
       const confirmed = () => {
         const { value } = live();
         if (!matchesValue(value)) { seenAt = 0; seenValue = ''; return false; }
-        const now = Date.now();
-        const val = String(value);
+        const now = Date.now(); const val = String(value);
         if (!seenAt || val !== seenValue) { seenAt = now; seenValue = val; return false; }
         return now - seenAt >= settleMs;
       };
@@ -342,158 +332,98 @@
     const icon = () => { const w = wrap(); return w && w.querySelector('img[alt*="dropdown" i], svg'); };
     // One kind of event at a time: firing mousedown + click together can toggle a dropdown
     // open and shut again in the same moment.
-    const steps = [
-      ['click', () => cur().click()],
-      ['realClick', () => realClick(cur())],
-      ['focus', () => focusInput(cur())],
-      ['mousedown', () => { fire(cur(), 'pointerdown'); fire(cur(), 'mousedown'); }],
-      ['mouseup', () => { fire(cur(), 'pointerup'); fire(cur(), 'mouseup'); }],
-      ['icon click', () => { const ic = icon(); if (ic) realClick(ic); }],
-      ['icon mousedown', () => { const ic = icon(); if (ic) { fire(ic, 'pointerdown'); fire(ic, 'mousedown'); fire(ic, 'pointerup'); fire(ic, 'mouseup'); fire(ic, 'click'); } }],
-      ['wrapper click', () => { const w = wrap(); if (w) realClick(w); }],
-      ['arrowdown', () => { cur().focus(); cur().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, bubbles: true })); cur().dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, bubbles: true })); }],
-      ['space', () => { cur().focus(); cur().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', keyCode: 32, bubbles: true })); cur().dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', keyCode: 32, bubbles: true })); }],
-    ];
-    const pagePick = async () => {
-      return new Promise((resolve) => {
-        let done = false;
-        const handler = (e) => {
-          if (done) return;
-          done = true;
-          document.removeEventListener('ttd-react-pick-result', handler);
-          resolve(e.detail || {});
-        };
-        document.addEventListener('ttd-react-pick-result', handler);
-        document.dispatchEvent(new CustomEvent('ttd-react-pick', {
-          detail: {
-            text: String(text),
-            name: cur().name || '',
-            label: cur().getAttribute('label') || '',
-            index: loc.idx
-          }
-        }));
-        setTimeout(() => {
-          if (done) return;
-          done = true;
-          document.removeEventListener('ttd-react-pick-result', handler);
-          resolve({ ok: false, reason: 'timeout' });
-        }, 4000);
-      });
-    };
+    const pagePick = async (timeoutMs = 900) => new Promise((resolve) => {
+      let done = false;
+      const handler = (e) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener('ttd-react-pick-result', handler);
+        resolve(e.detail || {});
+      };
+      document.addEventListener('ttd-react-pick-result', handler);
+      document.dispatchEvent(new CustomEvent('ttd-react-pick', {
+        detail: { text: String(text), name: cur().name || '', label: cur().getAttribute('label') || '', index: loc.idx }
+      }));
+      setTimeout(() => {
+        if (done) return;
+        done = true;
+        document.removeEventListener('ttd-react-pick-result', handler);
+        resolve({ ok: false, reason: 'timeout' });
+      }, timeoutMs);
+    });
 
-    const openOnce = async () => {
-      if (isOpen()) return true;
-      cur().scrollIntoView({ block: 'center', inline: 'nearest' });
-      await sleep(80);
-      for (const [name, run] of steps) {
-        await run();
-        if (await waitFor(isOpen, 400, 50)) { log('Dropdown opened by ' + name, { replacedInput: replaced }); return true; }
+    // FAST PATH: kick MAIN-world bridge first (React fiber/props). In parallel do one local click+pick.
+    // This avoids sequential open/wait/scroll/click delays.
+    try { cur().scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+    const bridgePromise = pagePick(900);
+    try { realClick(cur()); } catch (e) { try { cur().click(); } catch (e2) {} }
+
+    const localQuickPick = async () => {
+      let m = find();
+      if (!m) m = await waitFor(find, 180, 25);
+      if (!m) {
+        const ic = icon();
+        if (ic) { try { realClick(ic); } catch (e) {} }
+        m = await waitFor(find, 180, 25);
       }
-      return false;
+      if (m) {
+        try { m.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+        realClick(m);
+        return m;
+      }
+      return null;
     };
-    log('Opening dropdown', { field: label(), current: cur().value, want: String(text), connected: input0.isConnected });
-    let opened = await openOnce();
-    if (!opened) {
-      // Options may still be loading right after the date or slot was chosen.
-      await sleep(700);
-      opened = await openOnce();
+    const localPromise = localQuickPick();
+
+    // Resolve as soon as value is set (bridge or local click).
+    if (await waitFor(isSet, 700, 25)) {
+      log('Picked option (fast)', { field: label(), value: text, result: cur().value });
+      // don't await bridgePromise; it will self-resolve/timeout harmlessly
+      return;
     }
-    // Even if our open-detection missed it, the options might already be visible.
-    let match = await waitFor(find, 1200);
-    const box = () => { const w = wrap(); return (w && w.querySelector('.dropdown_scroll')) || document.querySelector('.dropdown_scroll'); };
-    if (!match && box() && visible(box())) {
-      log('Scrolling dropdown list to find "' + text + '"');
-      box().scrollTop = 0;
-      for (let i = 0; i < 40 && !match; i++) {
-        await sleep(100);
-        match = find();
-        const b = box();
-        if (match || !b || b.scrollTop + b.clientHeight >= b.scrollHeight - 1) break;
-        b.scrollTop += Math.max(24, b.clientHeight * 0.6);
-        b.dispatchEvent(new Event('scroll', { bubbles: true }));
+    const pr = await bridgePromise;
+    const localMatch = await localPromise;
+    if (isSet()) {
+      log('Picked option via bridge', { field: label(), value: text, result: cur().value, reason: pr && pr.reason });
+      return;
+    }
+
+    // Fallback: option may be below fold (e.g. "6"). Scroll quickly then click/bridge retry.
+    let match = localMatch || find();
+    const boxEl = () => { const w = wrap(); return (w && w.querySelector('.dropdown_scroll')) || document.querySelector('.dropdown_scroll'); };
+    if (!match) {
+      const b = boxEl();
+      if (b && visible(b)) {
+        b.scrollTop = b.scrollHeight; b.dispatchEvent(new Event('scroll', { bubbles: true }));
+        match = await waitFor(find, 120, 30);
+        if (!match) { b.scrollTop = 0; b.dispatchEvent(new Event('scroll', { bubbles: true })); match = await waitFor(find, 120, 30); }
       }
     }
     if (!match) {
-      // Last resort: ask the MAIN-world bridge to open+pick (it has React fiber access).
-      const pr = await pagePick();
-      log('Page bridge pick (no local match)', { ...pr, field: label(), want: String(text) });
-      await waitFor(isSet, 1200, 80);
-      if (isSet()) {
-        log('Picked option via page bridge', { field: label(), value: text, result: cur().value, selected: true });
-        await sleep(300);
-        return;
-      }
-      const any = [...document.querySelectorAll('.dropdown_scroll')].filter(visible).flatMap((b) => [...b.querySelectorAll('li,[role="option"],[class*="listItem"]')].filter(visible)).map((e) => (e.innerText || e.textContent || '').trim()).filter(Boolean).slice(0, 30);
-      log('Dropdown option not found', { field: label(), want: String(text), visibleOptions: any, boxCount: [...document.querySelectorAll('.dropdown_scroll')].length });
-      throw new Error('option "' + text + '" not found for ' + label() + '. ' + (any.length ? 'Options shown: ' + any.join(', ') : 'The dropdown did not open.'));
+      // Re-open once quickly then ask bridge again.
+      try { realClick(cur()); } catch (e) {}
+      const pr2 = await pagePick(700);
+      await waitFor(isSet, 300, 30);
+      if (isSet()) { log('Picked option via bridge retry', { field: label(), value: text, result: cur().value, reason: pr2 && pr2.reason }); return; }
+      match = find();
     }
 
     const trySelect = async (el, tag) => {
       if (!el || isSet()) return false;
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      await sleep(60);
+      try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
       realClick(el);
-      await waitFor(() => isSet() || !el.isConnected, 500, 50);
-      if (isSet()) { log('Selected (' + tag + ' click)', { field: label(), value: text }); return true; }
+      if (await waitFor(isSet, 250, 30)) { log('Selected (' + tag + ')', { field: label(), value: text }); return true; }
       const didReact = reactClick(el);
-      if (didReact) {
-        await waitFor(() => isSet() || !el.isConnected, 500, 50);
-        if (isSet()) { log('Selected (' + tag + ' react)', { field: label(), value: text }); return true; }
-      }
+      if (didReact && await waitFor(isSet, 200, 30)) { log('Selected (' + tag + ' react)', { field: label(), value: text }); return true; }
       return isSet();
     };
 
-    // 1) Try a normal scripted click on the matched option.
-    try {
-      match.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      await sleep(60);
-      realClick(match);
-      await waitFor(isSet, 600, 50);
-    } catch (e) {}
-    if (isSet()) {
-      log('Picked option', { field: label(), value: text, result: cur().value, selected: true });
-      await sleep(300);
-      return;
+    if (match) {
+      await trySelect(match, 'option');
+      if (!isSet()) { const inner = match.querySelector('span,div,p,label,a'); if (inner) await trySelect(inner, 'inner'); }
     }
-    log('Scripted click did not stick, trying fallbacks', { field: label(), want: String(text) });
 
-    // 1) click the matched option element itself
-    await trySelect(match, 'option');
-    // 2) ask the MAIN-world bridge to fire React handlers (content script can't see React fiber/props)
-    if (!isSet()) {
-      const pr = await pagePick();
-      log('Page bridge pick', { ...pr, field: label(), want: String(text) });
-      await waitFor(() => isSet() || !match.isConnected, 800, 50);
-    }
-    // 3) try inner clickable children
-    if (!isSet()) {
-      const inner = match.querySelector('span,div,p,label,a') || null;
-      if (inner && inner !== match) await trySelect(inner, 'inner');
-    }
-    // 3) try ancestors up to the menu box (some components bind handler on wrapper/li parent)
-    if (!isSet()) {
-      const stop = menuBox() || wrap() || document.body;
-      let anc = match.parentElement;
-      for (let i = 0; anc && anc !== stop && i < 4 && !isSet(); i++, anc = anc.parentElement) {
-        await trySelect(anc, 'ancestor' + i);
-      }
-    }
-    // 4) click whatever is actually at the option's screen position (handles overlays)
-    if (!isSet()) {
-      const r = match.getBoundingClientRect();
-      const top = document.elementFromPoint(r.left + Math.min(r.width / 2, r.width - 2), r.top + r.height / 2);
-      if (top && top !== match) await trySelect(top, 'topElement');
-    }
-    // 5) last resort: re-find a fresh matching option (React may have re-rendered) and click it
-    if (!isSet()) {
-      const fresh = find();
-      if (fresh && fresh !== match) {
-        log('Retrying with fresh option element', { field: label() });
-        await trySelect(fresh, 'fresh');
-      }
-    }
-    // 6) force-set the input value directly (fallback when the site ignores synthetic clicks).
-    // This updates the DOM value; we also dispatch events so React/validators notice.
+    // Last resort: force-set value so flow can proceed.
     if (!isSet()) {
       const inp = cur();
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
@@ -502,23 +432,18 @@
         setter.call(inp, String(text));
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         inp.dispatchEvent(new Event('change', { bubbles: true }));
-        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-        inp.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
         inp.dispatchEvent(new Event('blur', { bubbles: true }));
-        await sleep(200);
-        // close any open menu so it doesn't block the next field
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        document.body.click();
+        await sleep(60);
         log('Force-set dropdown value', { field: label(), value: cur().value, wanted: String(text) });
       }
     }
 
     log('Picked option', { field: label(), value: text, result: cur().value, selected: isSet() });
     if (!isSet()) {
-      log('Site ignored the scripted click on the option', match.outerHTML.slice(0, 300));
-      return askUser();
+      log('Site ignored automated selection', { field: label(), want: String(text), option: match ? match.outerHTML.slice(0, 300) : null, bridge: pr });
+      return askUser(match);
     }
-    await sleep(300);
   }
 
   function findButton(text) {
