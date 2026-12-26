@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<div class="header">
+  <h1>⚡ TTD Helper <span>v1.0.0</span></h1>
+  <button class="btn-pin" id="openSidePanel" title="Keep open beside the TTD page">📌 Side Panel</button>
+</div>
+<div class="tabs">
+  <button class="tab active" data-tab="actions">Actions</button>
+  <button class="tab" data-tab="pilgrims">Pilgrims</button>
+</div>
+
+<div class="panel" id="panel-pilgrims">
+  <div class="toolbar">
+    <select id="familySelect"></select>
+    <button class="btn btn-save" id="loadSheet">LOAD</button>
+    <button class="btn btn-reset" id="resetCopied" title="Clear copied checkmarks">RESET ✓</button>
+    <button class="btn btn-clear" id="clearPilgrims">CLEAR</button>
+  </div>
+  <div class="card">
+    <input id="sheetUrl" type="hidden">
+    <div class="copy-hint" id="pilgrimsHint">Click any field to copy it to your clipboard</div>
+    <div id="pList"></div>
+    <div id="generalList"></div>
+    <div id="pilgrimsStatus" class="status"></div>
+  </div>
+  <!-- General detail values. Hidden; kept so LOAD, FILL NOW and START keep working.
+       The five rows under the pilgrims mirror these and provide click-to-copy. -->
+  <div hidden>
+    <input id="email" readonly>
+    <input id="city" readonly>
+    <input id="state" readonly>
+    <input id="country" readonly value="India">
+    <input id="pincode" readonly>
+    <button id="loadGeneral"></button>
+    <div id="generalStatus"></div>
+  </div>
+</div>
+
+<div class="panel active" id="panel-actions">
+  <div class="card">
+    <label for="darshan">Darshan</label>
+    <select id="darshan">
+      <option value="Special Entry Darshan">Special Entry Darshan</option>
+      <option value="Special Entry Darshan (Ammavari Temple)">Special Entry Darshan (Ammavari Temple)</option>
+    </select>
+    <div class="row-actions">
+      <div><label for="date">Date</label><input id="date" type="date"></div>
+      <div><label for="slots">Slot times</label>
+      <select id="slots">
+      <option value="">First available</option>
+      <option value="most">Most tickets available</option>
+      <option value="10:00 am">10:00 AM</option>
+      <option value="11:00 am">11:00 AM</option>
+      <option value="12:00 pm">12:00 PM</option>
+      <option value="1:00 pm">1:00 PM</option>
+      <option value="2:00 pm">2:00 PM</option>
+      <option value="3:00 pm">3:00 PM</option>
+      <option value="4:00 pm">4:00 PM</option>
+      <option value="5:00 pm">5:00 PM</option>
+      <option value="6:00 pm">6:00 PM</option>
+      <option value="7:00 pm">7:00 PM</option>
+      <option value="8:00 pm">8:00 PM</option>
+      <option value="9:00 pm">9:00 PM</option>
+      <option value="10:00 pm">10:00 PM</option>
+    </select></div>
+      <div><label for="tickets">Tickets</label><input id="tickets" type="number" min="1" value="1"></div>
+      <div><label for="laddus">Laddus</label><input id="laddus" type="number" min="0" placeholder="0"></div>
+    </div>
+    <label class="check"><input id="autoPay" type="checkbox" checked> Click Pay Now automatically (you complete the payment)</label>
+    <div style="margin-top:12px;text-align:center;">
+      <a href="https://ttdevasthanams.ap.gov.in/home/dashboard" target="_blank" rel="noreferrer" style="color:#1565c0;font-size:12px;font-weight:700;">Open TTD page ↗</a>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row-actions3">
+      <button class="btn btn-save" id="saveActions">SAVE</button>
+      <button class="btn btn-arm" id="toggle">START</button>
+      <button class="btn btn-fill" id="fillNow" title="Fill pilgrim and general details on the open TTD pilgrim details page only; stops before Continue and payment">FILL NOW</button>
+    </div>
+    <div id="status" class="status" style="margin:0;"></div>
+  </div>
+</div>
+<script src="sheet-adapter.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

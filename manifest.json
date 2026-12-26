@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "TTD Booking Filler",
+  "version": "1.0.0",
+  "description": "Selects date, tickets and slot, fills pilgrim and general details, and clicks Continue / Pay Now on the TTD booking page via START (autoPay is user-controlled). FILL NOW fills on demand only. Payment is done by the user.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "sidePanel"
+  ],
+  "side_panel": {
+    "default_path": "popup.html?sidepanel=1"
+  },
+  "host_permissions": [
+    "*://ttdevasthanams.ap.gov.in/*",
+    "https://docs.google.com/*",
+    "https://*.googleusercontent.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "*://ttdevasthanams.ap.gov.in/*"
+      ],
+      "js": [
+        "page.js",
+        "pilgrim-filler.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://ttdevasthanams.ap.gov.in/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon.png"
+  }
+}

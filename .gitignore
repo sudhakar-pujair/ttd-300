@@ -1,0 +1,8 @@
+# Local HTML page captures used only as dev references.
+# Excluded from the repo: they contain personal data from live TTD pages.
+elements
+homam_elements
+
+# OS / editor noise
+.DS_Store
+node_modules/
